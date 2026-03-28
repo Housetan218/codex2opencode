@@ -592,8 +592,18 @@ def _handle_ask(args: argparse.Namespace) -> int:
         if args.fork and not session_id:
             raise InvalidArgumentsError("--fork requires an existing thread session")
 
-        result = invoke_opencode_run(...)
-        summary = parse_event_lines(result.stdout_lines)
+        completed = run_opencode_command(
+            build_run_command(
+                prompt=args.prompt,
+                cwd=workspace_root,
+                session_id=session_id,
+                fork=args.fork,
+                title=args.title,
+                opencode_bin=opencode_bin,
+            ),
+            timeout_seconds=args.timeout,
+        )
+        summary = parse_event_lines(completed.stdout.splitlines(keepends=True))
         if summary.session_id is None:
             raise EventStreamError("Opencode stream did not include a sessionID")
 
@@ -836,6 +846,12 @@ Expected: PASS when local Opencode auth and config are valid.
 
 Run: `codex exec -C "$PWD" --dangerously-bypass-approvals-and-sandbox "Use the codex-to-opencode skill. Ask Opencode: reply with ok only."`
 Expected: PASS in a fresh session created after skill installation.
+
+Fallback if `codex exec` is unavailable:
+
+- start a fresh Codex session manually after installing the skill
+- issue an explicit trigger such as `Use the codex-to-opencode skill. Ask Opencode: reply with ok only.`
+- confirm the reply routes through the bridge rather than failing skill discovery
 
 - [ ] **Step 8: Request a code review before any release tag**
 
