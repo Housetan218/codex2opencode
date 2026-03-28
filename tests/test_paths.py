@@ -26,3 +26,10 @@ class PathsTest(unittest.TestCase):
             from codex2opencode.paths import bridge_root
 
             self.assertEqual(str(bridge_root()), "/tmp/c2o-root")
+
+    def test_thread_file_path_rejects_unsafe_key(self) -> None:
+        from codex2opencode.errors import InvalidArgsError
+        from codex2opencode.paths import thread_file_path
+
+        with self.assertRaises(InvalidArgsError):
+            thread_file_path("../escape")

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 
+from .errors import StateError
+
 
 @dataclass(slots=True)
 class ThreadState:
@@ -25,19 +27,58 @@ class ThreadState:
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> "ThreadState":
+        required = {
+            "thread_key",
+            "workspace_root",
+            "thread_name",
+            "opencode_session_id",
+            "opencode_title",
+            "created_at",
+            "last_used_at",
+            "last_status",
+            "last_run_mode",
+            "bridge_version",
+            "opencode_version",
+            "last_error",
+            "message_count",
+            "last_exported_at",
+        }
+        missing = required - set(data.keys())
+        if missing:
+            raise StateError(f"Missing required state fields: {sorted(missing)}")
+
+        def expect_str(value: object, name: str) -> str:
+            if not isinstance(value, str):
+                raise StateError(f"Invalid type for {name}.")
+            return value
+
+        def expect_optional_str(value: object, name: str) -> str | None:
+            if value is None:
+                return None
+            if not isinstance(value, str):
+                raise StateError(f"Invalid type for {name}.")
+            return value
+
+        def expect_int(value: object, name: str) -> int:
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise StateError(f"Invalid type for {name}.")
+            return value
+
         return cls(
-            thread_key=str(data.get("thread_key", "")),
-            workspace_root=str(data.get("workspace_root", "")),
-            thread_name=data.get("thread_name"),
-            opencode_session_id=data.get("opencode_session_id"),
-            opencode_title=data.get("opencode_title"),
-            created_at=str(data.get("created_at", "")),
-            last_used_at=str(data.get("last_used_at", "")),
-            last_status=str(data.get("last_status", "")),
-            last_run_mode=data.get("last_run_mode"),
-            bridge_version=str(data.get("bridge_version", "")),
-            opencode_version=data.get("opencode_version"),
-            last_error=data.get("last_error"),
-            message_count=int(data.get("message_count", 0)),
-            last_exported_at=data.get("last_exported_at"),
+            thread_key=expect_str(data["thread_key"], "thread_key"),
+            workspace_root=expect_str(data["workspace_root"], "workspace_root"),
+            thread_name=expect_optional_str(data["thread_name"], "thread_name"),
+            opencode_session_id=expect_optional_str(
+                data["opencode_session_id"], "opencode_session_id"
+            ),
+            opencode_title=expect_optional_str(data["opencode_title"], "opencode_title"),
+            created_at=expect_str(data["created_at"], "created_at"),
+            last_used_at=expect_str(data["last_used_at"], "last_used_at"),
+            last_status=expect_str(data["last_status"], "last_status"),
+            last_run_mode=expect_optional_str(data["last_run_mode"], "last_run_mode"),
+            bridge_version=expect_str(data["bridge_version"], "bridge_version"),
+            opencode_version=expect_optional_str(data["opencode_version"], "opencode_version"),
+            last_error=expect_optional_str(data["last_error"], "last_error"),
+            message_count=expect_int(data["message_count"], "message_count"),
+            last_exported_at=expect_optional_str(data["last_exported_at"], "last_exported_at"),
         )
