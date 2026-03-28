@@ -1,4 +1,7 @@
+import os
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 
@@ -8,3 +11,17 @@ class VersionSmokeTest(unittest.TestCase):
 
         self.assertIsInstance(__version__, str)
         self.assertTrue(__version__)
+
+    def test_module_entrypoint_reports_not_implemented(self) -> None:
+        env = dict(os.environ)
+        env["PYTHONPATH"] = "bridge"
+        result = subprocess.run(
+            [sys.executable, "-m", "codex2opencode"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        combined_output = (result.stderr or "") + (result.stdout or "")
+        self.assertIn("cli not implemented yet", combined_output)

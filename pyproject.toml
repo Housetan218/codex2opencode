@@ -4,19 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex2opencode"
-version = "0.1.0"
 description = "Local Codex-to-Opencode bridge CLI"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "OpenAI Codex" }]
 dependencies = []
+dynamic = ["version"]
 
 [project.scripts]
 codex2opencode = "codex2opencode.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "bridge"}
+
+[tool.setuptools.dynamic]
+version = {attr = "codex2opencode.version.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["bridge"]
