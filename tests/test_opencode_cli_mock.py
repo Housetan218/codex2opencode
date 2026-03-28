@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,20 @@ class OpencodeCliAdapterTest(unittest.TestCase):
         self.assertIn("--fork", cmd)
         self.assertIn("--title", cmd)
 
+    def test_build_run_command_rejects_fork_without_session(self) -> None:
+        from codex2opencode.errors import InvalidArgsError
+        from codex2opencode.opencode_cli import build_run_command
+
+        with self.assertRaises(InvalidArgsError):
+            build_run_command(
+                prompt="fork",
+                cwd="/tmp/project",
+                session_id=None,
+                fork=True,
+                title=None,
+                opencode_bin="opencode",
+            )
+
     def test_build_export_command(self) -> None:
         from codex2opencode.opencode_cli import build_export_command
 
@@ -60,3 +75,43 @@ class OpencodeCliAdapterTest(unittest.TestCase):
         from codex2opencode.opencode_cli import read_opencode_version
 
         self.assertIsNone(read_opencode_version("/missing/opencode"))
+
+    def test_read_opencode_version_success(self) -> None:
+        from codex2opencode.opencode_cli import read_opencode_version
+
+        completed = mock.Mock(returncode=0, stdout="opencode 1.2.3\n")
+        with mock.patch(
+            "codex2opencode.opencode_cli._run_command",
+            return_value=completed,
+        ):
+            self.assertEqual(read_opencode_version("opencode"), "opencode 1.2.3")
+
+    def test_read_debug_config_success(self) -> None:
+        from codex2opencode.opencode_cli import read_debug_config
+
+        completed = mock.Mock(returncode=0, stdout='{"key":"value"}\n')
+        with mock.patch(
+            "codex2opencode.opencode_cli._run_command",
+            return_value=completed,
+        ):
+            self.assertEqual(read_debug_config("opencode"), {"key": "value"})
+
+    def test_read_debug_config_returns_none_on_malformed_json(self) -> None:
+        from codex2opencode.opencode_cli import read_debug_config
+
+        completed = mock.Mock(returncode=0, stdout="{bad json}\n")
+        with mock.patch(
+            "codex2opencode.opencode_cli._run_command",
+            return_value=completed,
+        ):
+            self.assertIsNone(read_debug_config("opencode"))
+
+    def test_read_debug_config_returns_none_on_nonzero_exit(self) -> None:
+        from codex2opencode.opencode_cli import read_debug_config
+
+        completed = mock.Mock(returncode=1, stdout='{"key":"value"}\n')
+        with mock.patch(
+            "codex2opencode.opencode_cli._run_command",
+            return_value=completed,
+        ):
+            self.assertIsNone(read_debug_config("opencode"))

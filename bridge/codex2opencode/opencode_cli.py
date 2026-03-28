@@ -4,6 +4,8 @@ import json
 import subprocess
 from typing import Any
 
+from codex2opencode.errors import InvalidArgsError
+
 
 def build_run_command(
     prompt: str,
@@ -13,6 +15,8 @@ def build_run_command(
     title: str | None,
     opencode_bin: str = "opencode",
 ) -> list[str]:
+    if fork and not session_id:
+        raise InvalidArgsError("fork requires an existing session id")
     command = [opencode_bin, "run", prompt, "--format", "json", "--dir", cwd]
     if session_id:
         command.extend(["--session", session_id])
