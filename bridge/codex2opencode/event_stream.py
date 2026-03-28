@@ -29,10 +29,16 @@ def parse_event_lines(lines: Iterable[str]) -> StreamSummary:
             malformed_lines += 1
             continue
 
+        if not isinstance(event, dict):
+            malformed_lines += 1
+            continue
+
         event_type = str(event.get("type", "unknown"))
         event_counts[event_type] = event_counts.get(event_type, 0) + 1
         if session_id is None:
-            session_id = event.get("sessionID")
+            candidate_session_id = event.get("sessionID")
+            if isinstance(candidate_session_id, str):
+                session_id = candidate_session_id
         part = event.get("part") or {}
         if event_type == "text" and isinstance(part, dict):
             text = part.get("text")
