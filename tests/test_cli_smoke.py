@@ -4,6 +4,11 @@ import subprocess
 import sys
 import unittest
 
+ROOT = Path(__file__).resolve().parents[1]
+BRIDGE = ROOT / "bridge"
+if str(BRIDGE) not in sys.path:
+    sys.path.insert(0, str(BRIDGE))
+
 
 class VersionSmokeTest(unittest.TestCase):
     def test_version_is_defined(self) -> None:
