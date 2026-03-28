@@ -8,13 +8,16 @@ from .models import ThreadState
 
 
 def save_thread_state(path: Path, state: ThreadState) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.with_suffix(".tmp")
-    temp_path.write_text(
-        json.dumps(state.to_dict(), indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
-    temp_path.replace(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_suffix(".tmp")
+        temp_path.write_text(
+            json.dumps(state.to_dict(), indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        temp_path.replace(path)
+    except OSError as exc:
+        raise StateError(f"Failed to write state to {path}: {exc}") from exc
 
 
 def load_thread_state(path: Path) -> ThreadState:

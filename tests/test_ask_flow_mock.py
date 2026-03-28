@@ -18,8 +18,12 @@ command = args[0]
 
 log_path = os.environ.get("OPENCODE_FAKE_LOG")
 cwd_log = os.environ.get("OPENCODE_FAKE_CWD_LOG")
+trace_log = os.environ.get("OPENCODE_FAKE_TRACE_LOG")
 sleep_ms = int(os.environ.get("OPENCODE_FAKE_SLEEP_MS", "0"))
 missing_export = os.environ.get("OPENCODE_FAKE_MISSING_EXPORT")
+missing_delete = os.environ.get("OPENCODE_FAKE_MISSING_DELETE")
+broken_debug_config = os.environ.get("OPENCODE_FAKE_BROKEN_DEBUG_CONFIG")
+export_banner = os.environ.get("OPENCODE_FAKE_EXPORT_BANNER")
 
 if log_path:
     with open(log_path, "a", encoding="utf-8") as handle:
@@ -28,6 +32,10 @@ if log_path:
 if cwd_log:
     with open(cwd_log, "a", encoding="utf-8") as handle:
         handle.write(str(Path.cwd()) + "\\n")
+
+if trace_log:
+    with open(trace_log, "a", encoding="utf-8") as handle:
+        handle.write(f"{command}|{Path.cwd()}\\n")
 
 if command == "--version":
     sys.stdout.write("1.3.3\\n")
@@ -58,9 +66,39 @@ if command == "export":
             "title": "hello",
             "version": "1.3.3",
         },
-        "messages": [],
+        "messages": [
+            {
+                "info": {
+                    "role": "assistant",
+                    "providerID": "opencode",
+                    "modelID": "mimo-v2-omni-free",
+                },
+                "parts": [],
+            }
+        ],
     }
+    if export_banner:
+        sys.stdout.write(f"Exporting session: {session_id}\\n")
     sys.stdout.write(json.dumps(payload))
+    raise SystemExit(0)
+
+if command == "session" and len(args) >= 3 and args[1] == "delete":
+    session_id = args[2]
+    if missing_delete == session_id:
+        sys.stderr.write(f"Session not found: {session_id}\\n")
+        raise SystemExit(1)
+    sys.stdout.write(json.dumps({"deleted": session_id}))
+    raise SystemExit(0)
+
+if command == "debug" and len(args) >= 2 and args[1] == "paths":
+    sys.stdout.write("config: /tmp/opencode-config.json\\nstate: /tmp/opencode-state\\n")
+    raise SystemExit(0)
+
+if command == "debug" and len(args) >= 2 and args[1] == "config":
+    if broken_debug_config:
+        sys.stdout.write("{bad json")
+        raise SystemExit(0)
+    sys.stdout.write(json.dumps({"model": "gpt-5", "theme": "light"}))
     raise SystemExit(0)
 
 sys.stderr.write("unsupported command\\n")
@@ -97,6 +135,9 @@ class AskFlowTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertTrue(mock_write.called)
         self.assertEqual(state["opencode_session_id"], "ses_new")
+        combined_output = "".join(call.args[0] for call in mock_write.call_args_list)
+        self.assertIn("[oc provider=opencode model=mimo-v2-omni-free session=ses_new]", combined_output)
+        self.assertIn("echo:hello", combined_output)
 
     def test_second_ask_resumes_existing_session(self) -> None:
         from codex2opencode.cli import main
@@ -222,7 +263,7 @@ class AskFlowTest(unittest.TestCase):
             state_root = Path(temp_dir) / "state"
             workspace = Path(temp_dir) / "workspace"
             bin_dir = Path(temp_dir) / "bin"
-            cwd_log = Path(temp_dir) / "cwd.log"
+            trace_log = Path(temp_dir) / "trace.log"
             workspace.mkdir()
             bin_dir.mkdir()
             fake_opencode = bin_dir / "opencode"
@@ -232,12 +273,48 @@ class AskFlowTest(unittest.TestCase):
             env = {
                 "CODEX2OPENCODE_HOME": str(state_root),
                 "CODEX2OPENCODE_OPENCODE_BIN": str(fake_opencode),
-                "OPENCODE_FAKE_CWD_LOG": str(cwd_log),
+                "OPENCODE_FAKE_TRACE_LOG": str(trace_log),
             }
             with mock.patch.dict(os.environ, env, clear=False), mock.patch("sys.stdout.write"):
                 exit_code = main(["ask", "--prompt", "hello", "--workspace", str(workspace)])
 
-            logged_cwds = cwd_log.read_text(encoding="utf-8").strip().splitlines()
+            trace_lines = trace_log.read_text(encoding="utf-8").strip().splitlines()
 
         self.assertEqual(exit_code, 0)
-        self.assertIn(str(workspace.resolve()), logged_cwds)
+        self.assertEqual(
+            trace_lines,
+            [
+                f"run|{workspace.resolve()}",
+                f"export|{workspace.resolve()}",
+                f"--version|{workspace.resolve()}",
+            ],
+        )
+
+    def test_ask_accepts_export_output_with_banner_prefix(self) -> None:
+        from codex2opencode.cli import main
+        from codex2opencode.threading import make_thread_key
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            state_root = Path(temp_dir) / "state"
+            workspace = Path(temp_dir) / "workspace"
+            bin_dir = Path(temp_dir) / "bin"
+            workspace.mkdir()
+            bin_dir.mkdir()
+            fake_opencode = bin_dir / "opencode"
+            fake_opencode.write_text(FAKE_OPENCODE, encoding="utf-8")
+            fake_opencode.chmod(0o755)
+
+            env = {
+                "CODEX2OPENCODE_HOME": str(state_root),
+                "CODEX2OPENCODE_OPENCODE_BIN": str(fake_opencode),
+                "OPENCODE_FAKE_EXPORT_BANNER": "1",
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch("sys.stdout.write"):
+                exit_code = main(["ask", "--prompt", "hello", "--workspace", str(workspace)])
+
+            thread_key = make_thread_key(str(workspace), None)
+            state_path = state_root / "threads" / f"{thread_key}.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(state["last_status"], "ok")
